@@ -34,9 +34,15 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # The commit has no gradle-wrapper.jar, so install Gradle and run it directly.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
       - name: Build release APK
         working-directory: bsml
-        run: chmod +x gradlew && ./gradlew :app:assembleRelease --stacktrace
+        run: gradle :app:assembleRelease --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
