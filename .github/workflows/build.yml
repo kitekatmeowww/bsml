@@ -28,11 +28,12 @@ jobs:
           grep -q "fromTomlDirectory" bsml/app/src/main/java/lilmuff1/bsml/modpatch/NbAssetsCompiler.kt \
             || (echo "TOML support missing from NbAssetsCompiler.kt" && exit 1)
 
-      # The commit's Gradle scripts use libs.* but the commit has no version catalog.
-      - name: Add version catalog
+      # Use the commit's own version catalog. Only create ours if the commit has none.
+      - name: Add version catalog if missing
         run: |
-          mkdir -p bsml/gradle
-          cat > bsml/gradle/libs.versions.toml << 'CATALOG_EOF'
+          if [ ! -f bsml/gradle/libs.versions.toml ]; then
+            mkdir -p bsml/gradle
+            cat > bsml/gradle/libs.versions.toml << 'CATALOG_EOF'
           [versions]
           agp = "8.13.2"
           kotlin = "2.2.20"
@@ -72,8 +73,11 @@ jobs:
           android-application = { id = "com.android.application", version.ref = "agp" }
           kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
           CATALOG_EOF
+            echo "commit had no catalog; created one"
+          else
+            echo "using the commit's own catalog"
+          fi
 
-      # Required because the libraries are AndroidX. Add it only if the commit's file lacks it.
       - name: Enable AndroidX
         run: |
           sed -i 's/android\.useAndroidX=[a-z]*//g' bsml/gradle.properties
@@ -94,7 +98,7 @@ jobs:
 
       - name: Build release APK
         working-directory: bsml
-        run: gradle :app:assembleRelease --stacktrace
+        run: gradle :app:assembleRelease -Pandroid.useAndroidX=true --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
