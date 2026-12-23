@@ -83,10 +83,16 @@ class NbAssetsCompiler(
 
         val archiveFiles = listArchiveFiles(archive, zip)
         var scannedFiles = 0
+        // Several parts can ship the same game file (base root + feature roots). The part that
+        // comes later in contentParts (higher @priority) wins, not whichever entry zip lists last.
+        val assetRanks = HashMap<String, Int>()
         archiveFiles.forEach { path ->
             scannedFiles++
             onStage(lilmuff1.bsml.state.ModFilesRepository.STAGE_ARCHIVE, scannedFiles, archiveFiles.size)
             val assetPath = archiveAssetPath(path, roots.toList(), allPatchFiles, inactiveFeatureRoots) ?: return@forEach
+            val rank = archiveAssetRank(path, roots.toList())
+            if ((assetRanks[assetPath] ?: Int.MIN_VALUE) > rank) return@forEach
+            assetRanks[assetPath] = rank
             prepared[assetPath] = if (archive.isDirectory) {
                 val sourceFile = File(archive, path)
                 val cached = staticAssetCache.optJSONObject(path)
@@ -216,8 +222,32 @@ class NbAssetsCompiler(
 
         if (relative == ROOT_CONTENT_JSON) return null
         if (relative.endsWith(".csv")) return null
+        val relativeFromToml = relative.fromTomlDirectory()
+        if (relativeFromToml != null) return relativeFromToml.toFingerprintPath()
         if (relative.startsWith("icon") && relative.endsWith(".png") && relative == relative.substringAfterLast('/')) return null
         return relative.ifEmpty { null }?.toFingerprintPath()
+    }
+
+    /** Index of the root that owns [path]; higher means the part comes later and wins. */
+    private fun archiveAssetRank(path: String, roots: List<String>): Int {
+        roots.withIndex()
+            .filter { it.value.isNotEmpty() }
+            .sortedByDescending { it.value.length }
+            .forEach { (index, root) ->
+                if (path.startsWith("$root/")) return index
+            }
+        return roots.indexOf("").coerceAtLeast(0)
+    }
+
+    /**
+     * UI TOML files live in a `toml/` folder, which may sit at any depth inside the
+     * archive (e.g. "pack/toml/card.ui"). The game expects the path to start at that
+     * folder, so everything above it is dropped. Returns null if there is no such folder.
+     */
+    private fun String.fromTomlDirectory(): String? {
+        if (startsWith("toml/")) return this
+        val index = indexOf("/toml/")
+        return if (index >= 0) substring(index + 1) else null
     }
 
     private fun normalizePath(path: String): String {
