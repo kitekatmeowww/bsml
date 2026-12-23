@@ -28,6 +28,51 @@ jobs:
           grep -q "fromTomlDirectory" bsml/app/src/main/java/lilmuff1/bsml/modpatch/NbAssetsCompiler.kt \
             || (echo "TOML support missing from NbAssetsCompiler.kt" && exit 1)
 
+      # The commit's Gradle scripts use libs.* but the commit has no version catalog.
+      - name: Add version catalog
+        run: |
+          mkdir -p bsml/gradle
+          cat > bsml/gradle/libs.versions.toml << 'CATALOG_EOF'
+          [versions]
+          agp = "8.13.2"
+          kotlin = "2.2.20"
+          composeBom = "2025.10.00"
+          composeUi = "1.10.4"
+          material3 = "1.4.0"
+          materialIcons = "1.7.8"
+          activityCompose = "1.8.2"
+          coreKtx = "1.16.0"
+          lifecycle = "2.9.4"
+          documentfile = "1.0.1"
+          junit = "4.13.2"
+          espresso = "3.7.0"
+          androidxJunit = "1.3.0"
+          lzma = "0.0.1"
+
+          [libraries]
+          androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+          androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+          androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
+          androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended", version.ref = "materialIcons" }
+          androidx-compose-ui = { group = "androidx.compose.ui", name = "ui", version.ref = "composeUi" }
+          androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics", version.ref = "composeUi" }
+          androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview", version.ref = "composeUi" }
+          androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling", version.ref = "composeUi" }
+          androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4", version.ref = "composeUi" }
+          androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest", version.ref = "composeUi" }
+          androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+          androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
+          androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
+          androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
+          androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
+          junit = { group = "junit", name = "junit", version.ref = "junit" }
+          lzma = { group = "lzma", name = "lzma", version.ref = "lzma" }
+
+          [plugins]
+          android-application = { id = "com.android.application", version.ref = "agp" }
+          kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+          CATALOG_EOF
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
