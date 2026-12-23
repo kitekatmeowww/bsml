@@ -1,0 +1,45 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get BSML at the working commit
+        uses: actions/checkout@v4
+        with:
+          repository: lilmuff2/bsml
+          ref: be58d728f54ae3f60adaba991904db033f3a465a
+          path: bsml
+
+      - name: Get my fork (for the TOML file)
+        uses: actions/checkout@v4
+        with:
+          path: mine
+
+      - name: Add TOML support
+        run: cp mine/app/src/main/java/lilmuff1/bsml/modpatch/NbAssetsCompiler.kt bsml/app/src/main/java/lilmuff1/bsml/modpatch/NbAssetsCompiler.kt
+
+      - name: Check TOML support is present
+        run: |
+          grep -q "fromTomlDirectory" bsml/app/src/main/java/lilmuff1/bsml/modpatch/NbAssetsCompiler.kt \
+            || (echo "TOML support missing from NbAssetsCompiler.kt" && exit 1)
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build release APK
+        working-directory: bsml
+        run: chmod +x gradlew && ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bsml-release
+          path: bsml/app/build/outputs/apk/release/*.apk
