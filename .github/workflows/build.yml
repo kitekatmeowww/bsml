@@ -35,8 +35,8 @@ jobs:
             mkdir -p bsml/gradle
             cat > bsml/gradle/libs.versions.toml << 'CATALOG_EOF'
           [versions]
-          agp = "8.13.2"
-          kotlin = "2.2.20"
+          agp = "9.2.1"
+          kotlin = "2.2.10"
           composeBom = "2025.10.00"
           composeUi = "1.10.4"
           material3 = "1.4.0"
@@ -153,11 +153,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.4.1"
 
       - name: Build release APK
         working-directory: bsml
         run: gradle :app:assembleRelease --stacktrace
+
+      # Stop if the APK was built without the app's own code.
+      - name: Check the app code is in the APK
+        working-directory: bsml
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          ls -l "$APK"
+          unzip -p "$APK" 'classes*.dex' | grep -a -q 'Llilmuff1/bsml/ui/MainActivity;' \
+            || { echo "App code is missing from the APK"; exit 1; }
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
