@@ -28,6 +28,78 @@ jobs:
           grep -q "fromTomlDirectory" bsml/app/src/main/java/lilmuff1/bsml/modpatch/NbAssetsCompiler.kt \
             || (echo "TOML support missing from NbAssetsCompiler.kt" && exit 1)
 
+      # The game's file list has a size for every file. BSML wrote none for new files.
+      - name: Add file sizes to the game's file list
+        run: |
+          python3 << 'PY_EOF'
+          import re
+          import sys
+
+          p = "bsml/app/src/main/java/lilmuff1/bsml/service/LoginFailedRewriter.kt"
+          s = open(p, encoding="utf-8").read()
+
+
+          def patch(pattern, repl, what):
+              global s
+              s, n = re.subn(pattern, repl, s, count=1)
+              if n != 1:
+                  sys.exit("SIZE PATCH FAILED: could not find " + what)
+
+
+          # 1. Text-preserving rewrite: after a file's sha is written, write its size too.
+          patch(
+              r"(\n([ \t]*)rewrittenJson = patched)(\s*\n\s*patchStats = patchStats\.copy\(fileShaPatched)",
+              lambda m: m.group(1) + "\n" + m.group(2)
+              + "openPatchedAsset(path)?.let { rewrittenJson = setFileSizePreservingJson(rewrittenJson, path, it.size) }"
+              + m.group(3),
+              "the fingerprint loop",
+          )
+
+          # 2. Cached fingerprint: existing entries.
+          patch(
+              r"\n([ \t]*)fileObject\.put\(\"sha\", newSha\)",
+              lambda m: m.group(0) + "\n" + m.group(1)
+              + "openPatchedAsset(path)?.let { fileObject.put(\"size\", it.size) }",
+              "the cached existing entry",
+          )
+
+          # 3. Cached fingerprint: new entries.
+          patch(
+              r"(\.put\(\"file\", path\)\s*\n([ \t]*)\.put\(\"sha\", newSha\))",
+              lambda m: m.group(1) + "\n" + m.group(2) + ".put(\"size\", openPatchedAsset(path)?.size ?: 0)",
+              "the cached new entry",
+          )
+
+          helper = r'''private fun setFileSizePreservingJson(json: String, path: String, size: Int): String {
+                  val pathIndex = listOf("\"$path\"", "\"${path.replace("/", "\\/")}\"")
+                      .map { json.indexOf(it) }
+                      .filter { it >= 0 }
+                      .minOrNull() ?: return json
+                  val start = json.lastIndexOf('{', pathIndex)
+                  val end = json.indexOf('}', pathIndex)
+                  if (start < 0 || end < 0) return json
+                  val entry = json.substring(start, end + 1)
+                  val sizeField = Regex("\"size\"\\s*:\\s*\\d+")
+                  val updated = if (sizeField.containsMatchIn(entry)) {
+                      sizeField.replace(entry, "\"size\":$size")
+                  } else {
+                      "{\"size\":$size," + entry.substring(1)
+                  }
+                  return json.replaceRange(start, end + 1, updated)
+              }
+
+              '''
+
+          patch(
+              r"private fun findFileSha\(",
+              lambda m: helper + m.group(0),
+              "findFileSha",
+          )
+
+          open(p, "w", encoding="utf-8").write(s)
+          print("size patch applied")
+          PY_EOF
+
       # Use the commit's own version catalog. Only create ours if the commit has none.
       - name: Add version catalog if missing
         run: |
