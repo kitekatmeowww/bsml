@@ -73,6 +73,12 @@ jobs:
           kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
           CATALOG_EOF
 
+      # Required because the libraries are AndroidX. Add it only if the commit's file lacks it.
+      - name: Enable AndroidX
+        run: |
+          grep -q "android.useAndroidX=true" bsml/gradle.properties \
+            || echo "android.useAndroidX=true" >> bsml/gradle.properties
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
