@@ -90,10 +90,17 @@ class NbAssetsCompiler(
             scannedFiles++
             onStage(lilmuff1.bsml.state.ModFilesRepository.STAGE_ARCHIVE, scannedFiles, archiveFiles.size)
             val assetPath = archiveAssetPath(path, roots.toList(), allPatchFiles, inactiveFeatureRoots) ?: return@forEach
+            // UI TOML: game keeps an existing config unless the new one has a higher version.
+            // Empty or id-less files are skipped (the game ignores them anyway).
+            val uiBytes = if (assetPath.startsWith("toml/") && assetPath.endsWith(".ui")) {
+                tomlWithOverrideVersion(readArchiveBytes(archive, path, zip)) ?: return@forEach
+            } else {
+                null
+            }
             val rank = archiveAssetRank(path, roots.toList())
             if ((assetRanks[assetPath] ?: Int.MIN_VALUE) > rank) return@forEach
             assetRanks[assetPath] = rank
-            prepared[assetPath] = if (archive.isDirectory) {
+            prepared[assetPath] = if (archive.isDirectory && uiBytes == null) {
                 val sourceFile = File(archive, path)
                 val cached = staticAssetCache.optJSONObject(path)
                 val cachedSize = cached?.optLong("size", -1L) ?: -1L
@@ -129,7 +136,7 @@ class NbAssetsCompiler(
             } else {
                 val output = File(outputDir, assetPath)
                 output.parentFile?.mkdirs()
-                val bytes = readArchiveBytes(archive, path, zip)
+                val bytes = uiBytes ?: readArchiveBytes(archive, path, zip)
                 output.writeBytes(bytes)
                 PreparedModFile(
                     path = assetPath,
@@ -223,7 +230,7 @@ class NbAssetsCompiler(
         if (relative == ROOT_CONTENT_JSON) return null
         if (relative.endsWith(".csv")) return null
         val relativeFromToml = relative.fromTomlDirectory()
-        if (relativeFromToml != null) return relativeFromToml.toFingerprintPath()
+        if (relativeFromToml != null) return relativeFromToml.withTomlFileSubfolder().toFingerprintPath()
         if (relative.startsWith("icon") && relative.endsWith(".png") && relative == relative.substringAfterLast('/')) return null
         return relative.ifEmpty { null }?.toFingerprintPath()
     }
@@ -248,6 +255,17 @@ class NbAssetsCompiler(
         if (startsWith("toml/")) return this
         val index = indexOf("/toml/")
         return if (index >= 0) substring(index + 1) else null
+    }
+
+    /**
+     * toml/<group>/x.ui becomes toml/<group>/x/x.ui, so each UI file gets its own folder.
+     * A flat toml/x.ui has no group folder and stays as it is. Deeper paths are left alone.
+     */
+    private fun String.withTomlFileSubfolder(): String {
+        val parts = split("/")
+        if (parts.size != 3 || parts[0] != "toml" || !parts[2].endsWith(".ui")) return this
+        val stem = parts[2].removeSuffix(".ui")
+        return "toml/${parts[1]}/$stem/${parts[2]}"
     }
 
     private fun normalizePath(path: String): String {
@@ -429,4 +447,25 @@ private data class ContentPart(
 
 private fun elapsedMs(startedAtNanos: Long): String {
     return "%.3f".format((System.nanoTime() - startedAtNanos) / 1_000_000.0)
+}
+
+/** Version written into every UI TOML so mods replace the game's built-in config with the same id. */
+private const val UI_TOML_OVERRIDE_VERSION = 99999
+
+/**
+ * Returns the TOML bytes with a `version` key set high enough to override built-in configs,
+ * or null if the file is empty or has no `id`.
+ */
+private fun tomlWithOverrideVersion(bytes: ByteArray): ByteArray? {
+    if (bytes.isEmpty()) return null
+    val text = bytes.decodeToString()
+    if (!Regex("(?m)^\\s*id\\s*=\\s*\"[^\"]+\"").containsMatchIn(text)) return null
+    val versionLine = "version = $UI_TOML_OVERRIDE_VERSION"
+    val versionRegex = Regex("(?m)^\\s*version\\s*=.*$")
+    val updated = if (versionRegex.containsMatchIn(text)) {
+        versionRegex.replace(text, versionLine)
+    } else {
+        "$versionLine\n$text"
+    }
+    return updated.toByteArray()
 }
