@@ -208,7 +208,6 @@ jobs:
           }
           DEPS_EOF
 
-      # Required because the libraries are AndroidX. Add it only if the commit's file lacks it.
       - name: Enable AndroidX
         run: |
           sed -i 's/android\.useAndroidX=[a-z]*//g' bsml/gradle.properties
@@ -227,8 +226,17 @@ jobs:
         with:
           gradle-version: "9.4.1"
 
+      # Keeps one signing key, so later builds install over this one.
+      - name: Keep the same signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.androidkey
+          key: bsml-signing-key-v1
+
       - name: Build release APK
         working-directory: bsml
+        env:
+          ANDROID_USER_HOME: ${{ github.workspace }}/.androidkey
         run: gradle :app:assembleRelease --stacktrace
 
       # Stop if the APK was built without the app's own code.
